@@ -203,6 +203,17 @@ img{max-width:100%}
 .banner{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:var(--r-lg);background:var(--info-soft);color:var(--info);font-size:13.5px;font-weight:500;flex-wrap:wrap}
 .banner.warn{background:var(--warn-soft);color:var(--warn)}
 .banner.bad{background:var(--bad-soft);color:var(--bad)}
+.swipe-hint{position:fixed;top:50%;z-index:90;width:46px;height:46px;margin-top:-23px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--surface);color:var(--muted);box-shadow:var(--shadow-lg);border:1px solid var(--line);opacity:0;pointer-events:none;transition:opacity .12s,background .12s,color .12s}
+.swipe-hint.back{left:calc(-46px + var(--p,0) * 70px)}
+.swipe-hint.fwd{right:calc(-46px + var(--p,0) * 70px)}
+.swipe-hint.fwd svg{transform:rotate(180deg)}
+.swipe-hint.ready{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.swipe-hint.off{color:var(--line)}
+.pager{display:flex;align-items:center;gap:4px;flex-wrap:wrap;margin:0 0 10px;scroll-margin-top:72px}
+.pager.bottom{margin:12px 0 0}
+.pager .pg{min-width:34px;justify-content:center;padding-left:8px;padding-right:8px}
+.pager .pg.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.tile.on{outline:2px solid var(--accent);outline-offset:-2px}
 .scanbox{display:flex;align-items:center;gap:12px;padding:14px;border:2px dashed var(--line);border-radius:var(--r-lg);background:var(--surface-2);color:var(--muted);cursor:pointer;outline:none;min-height:64px}
 .scanbox .grow{display:flex;flex-direction:column;gap:2px}
 .scanbox b{color:var(--ink-2);font-size:14px}
@@ -6397,6 +6408,7 @@ function setRoute(r) {
   const inApp = navInApp;
   navInApp = false;
   S.route = Object.assign({}, r, { external: !inApp, prevInApp: inApp });
+  navRecord(r);
   bump();
   const k = routeKey(r);
   requestAnimationFrame(() => window.scrollTo(0, scrollMem[k] || 0));
@@ -6624,7 +6636,8 @@ function ItemsView() {
   const cnt = memo('stcnt', [S.assets], () => { const c = { active: activeAssets().length, all: live.length }; STATUS_KEYS.forEach(k => { c[k] = live.filter(a => a.status === k).length; }); return c; });
   const filtering = !!(u.q || u.cat || u.dept || u.loc || u.own || u.flag || u.st !== 'active');
   const toggle = id => setUi('items', { sel: sel.has(id) ? [...sel].filter(x => x !== id) : [...sel, id] });
-  const shown = list.slice(0, u.limit || 150);
+  const P = pager('items:' + [u.q, u.cat, u.st, u.dept, u.loc, u.own, u.flag, u.sort].join('|'), list.length);
+  const shown = P.slice(list);
   const allShownSel = shown.length > 0 && shown.every(a => sel.has(a.id));
   const selIds = [...sel].filter(id => S.assets[id]);
   const clearSel = () => setUi('items', { sel: [] });
@@ -6667,6 +6680,7 @@ function ItemsView() {
       <button type="button" class="btn sm" onClick=${clearSel}>선택 해제</button>
     </div>` : ''}
     ${!list.length ? html`<div class="card"><${Empty} title=${live.length ? '조건에 맞는 비품이 없습니다' : '아직 등록된 비품이 없습니다'}>${live.length ? '검색어나 필터를 바꿔 보세요.' : html`<${Onboard} />`}</${Empty}></div>` : html`
+      <${Pager} p=${P} />
       <div class="tblwrap only-wide"><table class="tbl"><thead><tr>
         ${S.canEdit ? html`<th class="w1"><input type="checkbox" class="cb" checked=${allShownSel} onChange=${() => setUi('items', { sel: allShownSel ? [] : uniq([...sel, ...shown.map(a => a.id)]) })} aria-label="모두 선택" /></th>` : ''}
         <th>비품</th><th class="w1">ERP 자산코드</th><th>S/N</th><th>사용</th><th class="w1">상태</th><th class="w1">취득일</th><th></th>
@@ -6688,7 +6702,7 @@ function ItemsView() {
           <div class="ts">${whoOf(a) || a.location || (a.status === 'stock' ? '재고' : '')}${a.acquiredAt ? ' · ' + a.acquiredAt.slice(0, 7).replace('-', '.') + ' 취득' : ''}${a.serial ? ' · ' + a.serial : ''}</div>
           <${Flags} a=${a} compact=${true} />
         </div></div>`)}</div>
-      ${list.length > shown.length ? html`<div class="more"><button type="button" class="btn" onClick=${() => setUi('items', { limit: (u.limit || 150) + 200 })}>더 보기 (${list.length - shown.length}건 남음)</button></div>` : ''}
+      <${Pager} p=${P} bottom=${true} />
     `}`;
 }
 
@@ -7224,7 +7238,8 @@ function PeopleView() {
   const all = computePeople();
   const q = (u.q || '').trim().toLowerCase();
   const list = q ? all.filter(p => (isCho(q) ? choseong(p.name).includes(q) : (p.name.toLowerCase().includes(q) || p.depts.join(' ').toLowerCase().includes(q) || p.items.some(a => matchQuery(a, q))))) : all;
-  const groups = groupBy(list, p => p.depts[0] || '부서 없음');
+  const P = pager('people:' + q, list.length);
+  const groups = groupBy(P.slice(list), p => p.depts[0] || '부서 없음');
   const total = all.reduce((s, p) => s + p.items.length, 0);
   return html`
     <div class="page-h"><h1>사람별<span class="sub">${all.length}명 · 지급 장비 ${total}개</span></h1>
@@ -7234,13 +7249,14 @@ function PeopleView() {
       </div>
     </div>
     <div class="search" style="margin-bottom:14px"><${Ic} n="search" /><input class="in" type="search" placeholder="이름, 부서, 장비로 찾기 (초성도 됩니다)" value=${u.q} onInput=${e => setUi('people', { q: e.target.value })} aria-label="사람 찾기" /></div>
+    <${Pager} p=${P} />
     ${!list.length ? html`<div class="card"><${Empty} title=${all.length ? '찾는 사람이 없습니다' : '지급된 장비가 없습니다'}>${all.length ? '이름이나 부서를 다시 확인해 주세요.' : '비품에 사용자를 적거나 ‘입사자 장비 지급’을 쓰면 여기에 모입니다.'}</${Empty}></div>` :
       [...groups.entries()].map(([dept, ps]) => html`<div key=${dept}>
         <div class="sec-h" style="margin-top:18px"><h2>${dept}</h2><span class="small muted">${ps.length}명 · ${ps.reduce((s, p) => s + p.items.length, 0)}개</span></div>
         <div class="pgrid">${ps.map(p => html`<button type="button" key=${p.name} class="pc" onClick=${() => openDialog(PersonDlg, { name: p.name })}>
           <div class="pc-top"><span class="av">${initial(p.name)}</span><div class="grow"><div class="tt">${p.name}</div><div class="ts">${p.depts.join(' · ')}</div></div>${p.overdue ? html`<span class="tag t-bad">반납 지남</span>` : ''}<span class="small muted num">${p.items.length}개</span></div>
           <div class="items">${p.items.slice(0, 4).map(a => html`<span class="tag t-mute" key=${a.id}>${a.category}${a.erp ? ' ' + a.erp : ''}</span>`)}${p.items.length > 4 ? html`<span class="tag t-mute">+${p.items.length - 4}</span>` : ''}</div>
-        </button>`)}</div></div>`)}`;
+        </button>`)}</div></div>`)}<${Pager} p=${P} bottom=${true} />`;
 }
 function PersonDlg({ name, close }) {
   const p = computePeople().find(x => x.name === name);
@@ -7351,6 +7367,7 @@ function StockView() {
   const stock = stockCandidates('');
   const repl = memo('repl', [S.assets, S.config], () => activeAssets().filter(isReplaceDue).sort((a, b) => byKo(a.acquiredAt, b.acquiredAt)));
   const alerts = computeAlerts();
+  const PA = pager('todo', alerts.length);
   const rentals = memo('rent', [S.assets], () => activeAssets().filter(a => a.ownership === 'rental' || a.ownership === 'lease').sort((a, b) => byKo((a.rental || {}).end || '9999', (b.rental || {}).end || '9999')));
   return html`
     <div class="page-h"><h1>재고·교체<span class="sub">지급 가능한 재고, 교체할 장비, 할 일과 계약 만료를 한곳에서</span></h1></div>
@@ -7358,18 +7375,31 @@ function StockView() {
     <div class="mt16">
       ${tab === 'stock' ? html`<${StockTab} list=${stock} />` : ''}
       ${tab === 'replace' ? html`<${ReplaceTab} list=${repl} />` : ''}
-      ${tab === 'todo' ? (alerts.length ? html`<${AlertList} items=${alerts} />` : html`<div class="card"><${Empty} title="처리할 일이 없습니다">비품 화면의 ‘할 일’, 반납 예정일, 렌탈 계약 종료일, 보증 만료일, 소모품 부족이 여기에 모입니다.</${Empty}></div>`) : ''}
+      ${tab === 'todo' ? (alerts.length ? html`<${Pager} p=${PA} /><${AlertList} items=${PA.slice(alerts)} /><${Pager} p=${PA} bottom=${true} />` : html`<div class="card"><${Empty} title="처리할 일이 없습니다">비품 화면의 ‘할 일’, 반납 예정일, 렌탈 계약 종료일, 보증 만료일, 소모품 부족이 여기에 모입니다.</${Empty}></div>`) : ''}
       ${tab === 'rental' ? html`<${RentalTab} list=${rentals} />` : ''}
     </div>`;
 }
 function StockTab({ list }) {
-  const byCat = groupBy(list, x => x.a.category);
-  const cats = [...byCat.keys()].sort((x, y) => catRank(x) - catRank(y));
+  const byCatAll = groupBy(list, x => x.a.category);
+  const cats = [...byCatAll.keys()].sort((x, y) => catRank(x) - catRank(y));
   if (!list.length) return html`<div class="card"><${Empty} title="재고가 없습니다">회수한 장비나 새로 산 장비를 ‘재고’ 상태로 두면 여기에 모입니다.</${Empty}></div>`;
+  const cat = byCatAll.has(S.ui.stockCat) ? S.ui.stockCat : '';
+  const setCat = c => { S.ui = Object.assign({}, S.ui, { stockCat: c }); bump(); };
+  // 구분 순서대로 (구분 안에서는 원래 순서 — 바로 지급 가능한 것 먼저)
+  const fl = cat ? byCatAll.get(cat) : cats.flatMap(c => byCatAll.get(c));
+  const P = pager('stock:' + cat, fl.length);
+  const shown = P.slice(fl);
+  const byCat = groupBy(shown, x => x.a.category);
   return html`
-    <div class="tiles">${cats.map(c => { const xs = byCat.get(c); const good = xs.filter(x => !x.bad).length; return html`<${Tile} key=${c} l=${c} v=${xs.length} unit="대" s=${'바로 지급 가능 ' + good + (xs.length - good ? ' · 상태 확인 ' + (xs.length - good) : '')} tone=${good ? 'ok' : 'warn'} onClick=${() => goItems({ st: 'stock', cat: c })} />`; })}</div>
-    ${S.canEdit ? html`<div class="row mt12"><button type="button" class="btn pri" onClick=${() => openDialog(OnboardDlg, {})}><${Ic} n="userPlus" />입사자 장비 지급</button></div>` : ''}
-    ${cats.map(c => html`<div key=${c}><div class="sec-h"><h2>${c}</h2><span class="small muted">${byCat.get(c).length}대</span></div>
+    <div class="tiles">${cats.map(c => { const xs = byCatAll.get(c); const good = xs.filter(x => !x.bad).length; return html`<${Tile} key=${c} l=${c} v=${xs.length} unit="대" s=${'바로 지급 가능 ' + good + (xs.length - good ? ' · 상태 확인 ' + (xs.length - good) : '')} tone=${(good ? 'ok' : 'warn') + (cat === c ? ' on' : '')} onClick=${() => setCat(cat === c ? '' : c)} />`; })}</div>
+    <div class="filters mt12">
+      <${Seg} value=${cat} onChange=${setCat} items=${[{ v: '', l: '전체', n: list.length }, ...cats.map(c => ({ v: c, l: c, n: byCatAll.get(c).length }))]} />
+      <span class="sp"></span>
+      ${cat ? html`<button type="button" class="linkbtn small" onClick=${() => goItems({ st: 'stock', cat })}>비품 목록에서 보기</button>` : ''}
+      ${S.canEdit ? html`<button type="button" class="btn pri" onClick=${() => openDialog(OnboardDlg, {})}><${Ic} n="userPlus" />입사자 장비 지급</button>` : ''}
+    </div>
+    <div class="mt12"><${Pager} p=${P} /></div>
+    ${[...byCat.keys()].map(c => html`<div key=${c}><div class="sec-h"><h2>${c}</h2><span class="small muted">${byCatAll.get(c).length}대${byCat.get(c).length < byCatAll.get(c).length ? ' 중 ' + byCat.get(c).length + '대' : ''}</span></div>
       <div class="lst">${byCat.get(c).map(({ a, bad, due }) => html`<div key=${a.id} class="lc" role="button" tabindex="0" onClick=${() => go('asset', a.id)}>
         <div class="grow">
           <div class="lc-top"><div class="tt">${titleOf(a)}</div><${Code} a=${a} /></div>
@@ -7377,32 +7407,39 @@ function StockTab({ list }) {
           ${bad || due ? html`<span class="row gap4">${a.noteM ? html`<span class="tag t-warn">${a.noteM}</span>` : ''}${hasCheckMark(a) ? html`<span class="tag t-warn">확인 필요</span>` : ''}${due ? html`<span class="tag t-mute">교체 주기 지남</span>` : ''}</span>` : ''}
         </div>
         ${S.canEdit ? html`<button type="button" class="btn sm" onClick=${e => { e.stopPropagation(); openDialog(AssignDlg, { ids: [a.id] }); }}>지급</button>` : ''}
-      </div>`)}</div></div>`)}`;
+      </div>`)}</div></div>`)}
+    <${Pager} p=${P} bottom=${true} />`;
 }
 function ReplaceTab({ list }) {
   const [cat, setCat] = useState('');
   const cats = uniq(list.map(a => a.category)).sort((x, y) => catRank(x) - catRank(y));
   const xs = cat ? list.filter(a => a.category === cat) : list;
+  const P = pager('repl:' + cat, xs.length);
+  const ps = P.slice(xs);
   const rule = cfg().categories.filter(c => c.replaceYears).map(c => c.name + ' ' + c.replaceYears + '년').join(' · ');
   return html`
     <div class="banner"><${Ic} n="info" /><span>교체 주기: ${rule || '설정 없음'} — 관리 화면의 ‘구분 설정’에서 바꿀 수 있습니다.</span></div>
     ${list.length ? html`<div class="row mt12"><${Seg} value=${cat} onChange=${setCat} items=${[{ v: '', l: '전체', n: list.length }, ...cats.map(c => ({ v: c, l: c, n: list.filter(a => a.category === c).length }))]} /></div>
-    <div class="tblwrap mt12 only-wide"><table class="tbl"><thead><tr><th>비품</th><th class="w1">ERP 자산코드</th><th>사용</th><th class="w1">취득일</th><th class="w1">사용 기간</th><th class="w1">상태</th>${S.canEdit ? html`<th class="w1"></th>` : ''}</tr></thead><tbody>
-      ${xs.map(a => html`<tr key=${a.id} class="trow" onClick=${() => go('asset', a.id)}><td><div class="tt">${titleOf(a)}</div><div class="ts">${subOf(a)}${a.noteM ? ' · ' + a.noteM : ''}</div></td><td class="w1"><${Code} a=${a} /></td><td>${whoOf(a) || html`<span class="muted">재고</span>`}</td><td class="w1 num small">${a.acquiredAt}</td><td class="w1 small b" style="color:var(--warn)">${ageText(a.acquiredAt)}</td><td class="w1"><${Pill} st=${a.status} /></td>
+    <div class="mt12"><${Pager} p=${P} /></div>
+    <div class="tblwrap only-wide"><table class="tbl"><thead><tr><th>비품</th><th class="w1">ERP 자산코드</th><th>사용</th><th class="w1">취득일</th><th class="w1">사용 기간</th><th class="w1">상태</th>${S.canEdit ? html`<th class="w1"></th>` : ''}</tr></thead><tbody>
+      ${ps.map(a => html`<tr key=${a.id} class="trow" onClick=${() => go('asset', a.id)}><td><div class="tt">${titleOf(a)}</div><div class="ts">${subOf(a)}${a.noteM ? ' · ' + a.noteM : ''}</div></td><td class="w1"><${Code} a=${a} /></td><td>${whoOf(a) || html`<span class="muted">재고</span>`}</td><td class="w1 num small">${a.acquiredAt}</td><td class="w1 small b" style="color:var(--warn)">${ageText(a.acquiredAt)}</td><td class="w1"><${Pill} st=${a.status} /></td>
         ${S.canEdit ? html`<td class="w1" onClick=${e => e.stopPropagation()}>${a.status === 'plan' ? html`<span class="small muted">처분 예정</span>` : html`<button type="button" class="btn sm" onClick=${() => openDialog(StatusDlg, { ids: [a.id] })}>처분 예정으로</button>`}</td>` : ''}</tr>`)}
     </tbody></table></div>
-    <div class="lst mt12 only-narrow">${xs.map(a => html`<div key=${a.id} class="lc" role="button" tabindex="0" onClick=${() => go('asset', a.id)}><div class="grow"><div class="lc-top"><div class="tt">${titleOf(a)}</div><${Pill} st=${a.status} /></div><div class="row gap4"><${Code} a=${a} /><span class="ts b" style="color:var(--warn)">${ageText(a.acquiredAt)} 사용</span></div><div class="ts">${whoOf(a) || '재고'} · ${a.acquiredAt} 취득</div></div></div>`)}</div>
+    <div class="lst only-narrow">${ps.map(a => html`<div key=${a.id} class="lc" role="button" tabindex="0" onClick=${() => go('asset', a.id)}><div class="grow"><div class="lc-top"><div class="tt">${titleOf(a)}</div><${Pill} st=${a.status} /></div><div class="row gap4"><${Code} a=${a} /><span class="ts b" style="color:var(--warn)">${ageText(a.acquiredAt)} 사용</span></div><div class="ts">${whoOf(a) || '재고'} · ${a.acquiredAt} 취득</div></div></div>`)}</div>
+    <${Pager} p=${P} bottom=${true} />
     ${S.canEdit && xs.length ? html`<div class="row mt12"><button type="button" class="btn" onClick=${() => openDialog(StatusDlg, { ids: xs.filter(a => a.status !== 'plan').map(a => a.id) })}>보이는 ${xs.filter(a => a.status !== 'plan').length}개 처분 예정으로</button><button type="button" class="btn" onClick=${() => openDialog(BulkEditDlg, { ids: xs.map(a => a.id) })}>할 일 한꺼번에 적기</button></div>` : ''}
     ` : html`<div class="card mt12"><${Empty} title="교체 주기가 지난 장비가 없습니다">취득일이 있어야 계산됩니다.</${Empty}></div>`}`;
 }
 function RentalTab({ list }) {
   if (!list.length) return html`<div class="card"><${Empty} title="렌탈·리스 품목이 없습니다">복합기·커피머신·TV처럼 빌려 쓰는 품목은 등록할 때 소유 형태를 ‘렌탈’로 고르면 계약 만료를 알려 드립니다.</${Empty}>${S.canEdit ? html`<div class="more"><button type="button" class="btn pri" onClick=${() => openAssetForm('', { preset: { ownership: 'rental', category: '사무기기' } })}><${Ic} n="plus" />렌탈 품목 등록</button></div>` : ''}</div>`;
+  const P = pager('rental', list.length);
   const sum = list.reduce((s, a) => s + (Number((S.fin[a.id] || {}).rentalFee) || 0), 0);
   return html`${S.canEdit && sum ? html`<div class="banner acc"><span>월 렌탈·리스료 합계 <b class="num">${won(sum)}</b> (VAT 포함 여부는 입력값 기준)</span></div>` : ''}
-    <div class="lst mt12">${list.map(a => { const r = a.rental || {}; const d = daysUntil(r.end); return html`<div key=${a.id} class="lc" role="button" tabindex="0" onClick=${() => go('asset', a.id)}>
+    <div class="mt12"><${Pager} p=${P} /></div>
+    <div class="lst">${P.slice(list).map(a => { const r = a.rental || {}; const d = daysUntil(r.end); return html`<div key=${a.id} class="lc" role="button" tabindex="0" onClick=${() => go('asset', a.id)}>
       <div class="grow"><div class="lc-top"><div class="tt">${titleOf(a)}</div><span class=${'pill ' + (d == null ? 't-mute' : d < 0 ? 't-bad' : d <= 30 ? 't-warn' : d <= cfg().rentalAlertDays ? 't-info' : 't-ok')}>${r.end ? dday(d) : '종료일 없음'}</span></div>
         <div class="ts">${OWN[a.ownership]} · ${r.vendor || '업체 미입력'} · ${[r.start, r.end].filter(Boolean).join(' ~ ') || '기간 미입력'}${a.location ? ' · ' + a.location : ''}</div>
-        ${S.canEdit && (S.fin[a.id] || {}).rentalFee ? html`<div class="ts num">월 ${won(S.fin[a.id].rentalFee)}</div>` : ''}</div></div>`; })}</div>`;
+        ${S.canEdit && (S.fin[a.id] || {}).rentalFee ? html`<div class="ts num">월 ${won(S.fin[a.id].rentalFee)}</div>` : ''}</div></div>`; })}</div><${Pager} p=${P} bottom=${true} />`;
 }
 
 // =====================================================================
@@ -7457,6 +7494,7 @@ function AuditRun({ au }) {
   if (dept) xs = xs.filter(a => dept === '__stock' ? a.status === 'stock' : a.dept === dept);
   if (q.trim()) xs = xs.filter(a => matchQuery(a, q.trim()));
   xs = ledgerSort(xs);
+  const P = pager('audit:' + au.id + '|' + tab + '|' + dept + '|' + q, xs.length);
   const scan = async file => {
     try {
       const codes = await decodeImage(file);
@@ -7497,14 +7535,14 @@ function AuditRun({ au }) {
       <div class="search" style="min-width:180px"><${Ic} n="search" /><input class="in" type="search" value=${q} onInput=${e => setQ(e.target.value)} placeholder="이름, S/N, 코드" aria-label="조사 대상 찾기" /></div>
     </div>
     ${!loaded ? html`<${Loading} />` : !xs.length ? html`<div class="card"><${Empty}>${tab === 'todo' && !q && !dept ? '모두 확인했습니다. ‘조사 끝내기’를 눌러 마무리하세요.' : '해당하는 비품이 없습니다.'}</${Empty}></div>` :
-      html`<div class="lst">${xs.slice(0, 300).map(a => { const c = ch[a.id]; return html`<div key=${a.id} class="lc" style="align-items:center">
+      html`<${Pager} p=${P} /><div class="lst">${P.slice(xs).map(a => { const c = ch[a.id]; return html`<div key=${a.id} class="lc" style="align-items:center">
         <div class="grow" role="button" tabindex="0" onClick=${() => go('asset', a.id)}>
           <div class="lc-top"><div class="tt">${titleOf(a)}</div><${Code} a=${a} /></div>
           <div class="ts">${whoOf(a) || (a.status === 'stock' ? '재고' : '')}${a.location ? ' · ' + a.location : ''}${a.serial ? ' · ' + a.serial : ''}</div>
           ${c ? html`<div class="ts" style="color:var(--ok)">확인 ${fmtDT(c.t).slice(5)}${nameOf(c.by) ? ' · ' + nameOf(c.by) : ''}</div>` : ''}
         </div>
         ${S.canEdit ? html`<button type="button" class=${'btn chkbtn' + (c ? ' done' : '')} onClick=${() => markCheck(au.id, a.id, !c).catch(e => toast(errText(e), 'bad'))}>${c ? html`<${Ic} n="check" />확인됨` : '확인'}</button>` : ''}
-      </div>`; })}</div>`}`;
+      </div>`; })}</div><${Pager} p=${P} bottom=${true} />`}`;
 }
 // 카메라를 켜 둔 채로 라벨을 하나씩 비추면 바로 확인 처리
 function LiveAuditDlg({ auId, mode, close }) {
@@ -7545,6 +7583,7 @@ function SuppliesView() {
   const [q, setQ] = useState('');
   if (!S.loaded.supplies) return html`<${Loading} />`;
   const list = Object.values(S.supplies).filter(s => !s.deleted && (!q || (s.name + ' ' + (s.location || '') + ' ' + (s.memo || '')).toLowerCase().includes(q.toLowerCase()) || choseong(s.name).includes(q))).sort((a, b) => ((Number(a.min) > 0 && Number(a.qty) <= Number(a.min)) ? 0 : 1) - ((Number(b.min) > 0 && Number(b.qty) <= Number(b.min)) ? 0 : 1) || byKo(a.name, b.name));
+  const PG = pager('sup:' + q, list.length);
   const low = list.filter(s => Number(s.min) > 0 && Number(s.qty) <= Number(s.min)).length;
   return html`
     <div class="page-h"><h1>소모품<span class="sub">HDMI 선·충전기·마우스처럼 수량으로만 보는 물품${low ? ' · 부족 ' + low + '개' : ''}</span></h1>
@@ -7552,7 +7591,7 @@ function SuppliesView() {
         <button type="button" class="btn" onClick=${() => exportSuppliesXlsx().catch(e => toast(errText(e), 'bad'))}><${Ic} n="download" /><span class="hide-m">엑셀</span></button></div></div>
     <div class="search" style="margin-bottom:12px"><${Ic} n="search" /><input class="in" type="search" value=${q} onInput=${e => setQ(e.target.value)} placeholder="품목 찾기" aria-label="소모품 찾기" /></div>
     ${!list.length ? html`<div class="card"><${Empty} title=${q ? '찾는 품목이 없습니다' : '등록된 소모품이 없습니다'}>${S.canEdit && !q ? '‘품목 추가’로 HDMI 선, C타입 충전기 같은 물품을 적어 두면 수량을 바로 늘리고 줄일 수 있습니다.' : ''}</${Empty}></div>` :
-      html`<div class="lst">${list.map(s => { const isLow = Number(s.min) > 0 && Number(s.qty) <= Number(s.min); return html`<div key=${s.id} class=${'sup' + (isLow ? ' low' : '')}>
+      html`<${Pager} p=${PG} /><div class="lst">${PG.slice(list).map(s => { const isLow = Number(s.min) > 0 && Number(s.qty) <= Number(s.min); return html`<div key=${s.id} class=${'sup' + (isLow ? ' low' : '')}>
         <div class="grow" role="button" tabindex="0" style="cursor:pointer" onClick=${() => openDialog(SupplyDlg, { id: s.id })}>
           <div class="tt">${s.name}${isLow ? html` <span class="tag t-bad">부족</span>` : ''}</div>
           <div class="ts">${[s.location, s.min ? '부족 기준 ' + s.min + (s.unit || '개') : '', s.memo].filter(Boolean).join(' · ')}</div>
@@ -7562,7 +7601,7 @@ function SuppliesView() {
           ${S.canEdit ? html`<button type="button" class="stepper" onClick=${() => stepSupply(s.id, -1)} disabled=${!(Number(s.qty) > 0)} aria-label=${s.name + ' 하나 줄이기'}>−</button>` : ''}
           <b>${Number(s.qty) || 0}</b><span class="small muted">${s.unit || '개'}</span>
           ${S.canEdit ? html`<button type="button" class="stepper" onClick=${() => stepSupply(s.id, 1)} aria-label=${s.name + ' 하나 늘리기'}>+</button>` : ''}
-        </div></div>`; })}</div>`}`;
+        </div></div>`; })}</div><${Pager} p=${PG} bottom=${true} />`}`;
 }
 function SupplyDlg({ id, close }) {
   const cur = id ? S.supplies[id] : null;
@@ -7628,12 +7667,14 @@ function IssueBody({ g }) {
   if (g.groups) {
     return html`<div class="col" style="gap:14px">${g.groups.map((ids, i) => html`<div key=${i} class="col" style="gap:6px"><span class="small b">${g.key === 'dupSerial' ? 'S/N ' + (S.assets[ids[0]] || {}).serial : 'ERP ' + (S.assets[ids[0]] || {}).erp} · ${ids.length}건</span>${ids.map(id => S.assets[id]).filter(Boolean).map(a => row(a, a.deleted ? '' : html`<button type="button" class="btn sm ghost" onClick=${async () => { if (await confirmBox({ title: '중복 항목 정리', text: '‘' + titleOf(a) + '’' + (whoOf(a) ? '(' + whoOf(a) + ')' : '') + '을(를) 휴지통으로 옮길까요? 같은 장비가 두 번 들어간 경우에 쓰세요.', ok: '휴지통으로', danger: true })) { await trashAsset(a.id); toast('휴지통으로 옮겼습니다.'); } }}>휴지통</button>`))}</div>`)}</div>`;
   }
-  const xs = g.ids.map(id => S.assets[id]).filter(Boolean).slice(0, 200);
+  const xsAll = g.ids.map(id => S.assets[id]).filter(Boolean);
+  const PG = pager('check:' + g.key, xsAll.length);
+  const xs = PG.slice(xsAll);
   let extra = () => '';
   if (g.key === 'noErp' && ed) extra = a => html`<button type="button" class="btn sm ghost" onClick=${() => patchAsset(a.id, { erpExcluded: true }, '수정', 'ERP 등록제외로 표시').then(() => toast('등록제외로 표시했습니다.'))}>등록제외</button>`;
   if (g.key === 'checkMark' && ed) extra = a => a.needsCheck ? html`<button type="button" class="btn sm ghost" onClick=${() => patchAsset(a.id, { needsCheck: false }, '수정', '확인 완료').then(() => toast('확인 표시를 지웠습니다.'))}>확인 완료</button>` : '';
   if (g.key === 'statusMix' && ed) extra = a => a.status === 'stock' ? html`<button type="button" class="btn sm ghost" onClick=${() => patchAsset(a.id, { status: 'inuse' }, '상태', '재고 → 사용 중 (점검)')}>사용 중으로</button>` : html`<button type="button" class="btn sm ghost" onClick=${() => patchAsset(a.id, { status: 'stock' }, '상태', '사용 중 → 재고 (점검)')}>재고로</button>`;
-  return html`<div class="lst">${xs.map(a => row(a, extra(a)))}${g.ids.length > 200 ? html`<span class="small muted">외 ${g.ids.length - 200}건</span>` : ''}</div>`;
+  return html`<${Pager} p=${PG} /><div class="lst">${xs.map(a => row(a, extra(a)))}</div><${Pager} p=${PG} bottom=${true} />`;
 }
 
 // =====================================================================
@@ -7766,16 +7807,17 @@ function MiscSettings() {
 function TrashCard() {
   const xs = trashedAssets();
   if (!xs.length) return html`<div class="card"><${Empty}>휴지통이 비어 있습니다.</${Empty}></div>`;
+  const PG = pager('trash', xs.length);
   const purgeAll = async () => {
     if (!(await confirmBox({ title: '휴지통을 비울까요?', text: xs.length + '건을 완전히 지웁니다. 되돌릴 수 없습니다. (서버 백업에는 남아 있습니다)', ok: '완전히 지우기', danger: true }))) return;
     await runBulk(xs.map(a => a.id), '휴지통 비우는 중', purgeAsset);
     toast('휴지통을 비웠습니다.');
   };
-  return html`<div class="card"><div class="card-h"><h3>${xs.length}건</h3><button type="button" class="btn sm danger" onClick=${purgeAll}>휴지통 비우기</button></div><div class="card-b"><div class="lst">
-    ${xs.slice(0, 100).map(a => html`<div key=${a.id} class="lc" style="align-items:center;cursor:default"><div class="grow"><div class="lc-top"><div class="tt">${titleOf(a)}</div><${Code} a=${a} /></div><div class="ts">${[a.serial, whoOf(a), a.deletedAt ? fmtDT(a.deletedAt) + ' 삭제' : ''].filter(Boolean).join(' · ')}</div></div>
+  return html`<div class="card"><div class="card-h"><h3>${xs.length}건</h3><button type="button" class="btn sm danger" onClick=${purgeAll}>휴지통 비우기</button></div><div class="card-b"><${Pager} p=${PG} /><div class="lst">
+    ${PG.slice(xs).map(a => html`<div key=${a.id} class="lc" style="align-items:center;cursor:default"><div class="grow"><div class="lc-top"><div class="tt">${titleOf(a)}</div><${Code} a=${a} /></div><div class="ts">${[a.serial, whoOf(a), a.deletedAt ? fmtDT(a.deletedAt) + ' 삭제' : ''].filter(Boolean).join(' · ')}</div></div>
       <button type="button" class="btn sm" onClick=${() => restoreAsset(a.id).then(() => toast('되살렸습니다.'))}>되살리기</button>
       <button type="button" class="btn sm ghost danger" onClick=${async () => { if (await confirmBox({ title: '완전히 지울까요?', text: '‘' + titleOf(a) + '’을(를) 완전히 지웁니다.', ok: '지우기', danger: true })) await purgeAsset(a.id); }} aria-label="완전히 지우기"><${Ic} n="trash" /></button></div>`)}
-  </div></div></div>`;
+  </div><${Pager} p=${PG} bottom=${true} /></div></div>`;
 }
 
 // =====================================================================
@@ -8570,6 +8612,7 @@ function CarsView() {
   const cars = carList();
   const ym = u.ym;
   const logs = carLogs(u.vid).filter(l => l.t === u.tab && (!ym || ymOf(l.date) === ym));
+  const PG = pager('cars:' + u.tab + '|' + u.vid + '|' + ym, logs.length);
   const mDist = vid => carLogs(vid).filter(l => l.t === 'drive' && ymOf(l.date) === todayStr().slice(0, 7)).reduce((s, l) => s + Math.max(0, (Number(l.odoAfter) || 0) - (Number(l.odoBefore) || 0)), 0);
   const sumDist = logs.reduce((s, l) => s + Math.max(0, (Number(l.odoAfter) || 0) - (Number(l.odoBefore) || 0)), 0);
   const sumCost = logs.reduce((s, l) => s + (Number(l.cost) || 0) + (Number(l.fuel) || 0), 0);
@@ -8594,19 +8637,21 @@ function CarsView() {
       <${MonthNav} ym=${ym} onChange=${v => setUi('cars', { ym: v })} allowAll=${true} />
       <span class="sp"></span><span class="small muted num">${logs.length}건${u.tab === 'drive' ? ' · ' + sumDist.toLocaleString('ko-KR') + 'km' : ''}${sumCost ? ' · ' + won(sumCost) : ''}</span>
     </div>
+    <${Pager} p=${PG} />
     ${!logs.length ? html`<div class="card"><${Empty}>${ym ? ymLabel(ym) + '에 ' : ''}${u.tab === 'drive' ? '운행' : '정비'} 기록이 없습니다.</${Empty}></div>` : u.tab === 'drive' ? html`
       <div class="tblwrap only-wide"><table class="tbl"><thead><tr><th>일자</th><th>차량</th><th>운전자</th><th>구분</th><th>목적지·내용</th><th class="r">주행 전</th><th class="r">주행 후</th><th class="r">거리</th><th class="r">주유</th></tr></thead><tbody>
-        ${logs.map(l => html`<tr key=${l.id} class="trow" onClick=${() => openDriveForm(l.id)}><td class="num w1">${l.date}</td><td>${(S.ga.vehicles[l.vid] || {}).name || ''}</td><td>${l.driver}${l.dept ? html`<span class="small muted"> · ${l.dept}</span>` : ''}</td><td>${CAR_USE[l.use] || ''}</td><td class="small">${l.dest || ''}</td>
+        ${PG.slice(logs).map(l => html`<tr key=${l.id} class="trow" onClick=${() => openDriveForm(l.id)}><td class="num w1">${l.date}</td><td>${(S.ga.vehicles[l.vid] || {}).name || ''}</td><td>${l.driver}${l.dept ? html`<span class="small muted"> · ${l.dept}</span>` : ''}</td><td>${CAR_USE[l.use] || ''}</td><td class="small">${l.dest || ''}</td>
           <td class="r num">${l.odoBefore !== '' && l.odoBefore != null ? Number(l.odoBefore).toLocaleString('ko-KR') : ''}</td><td class="r num">${l.odoAfter ? Number(l.odoAfter).toLocaleString('ko-KR') : ''}</td><td class="r num b">${l.odoAfter && l.odoBefore !== '' ? (Number(l.odoAfter) - Number(l.odoBefore)).toLocaleString('ko-KR') : ''}</td><td class="r num">${l.fuel ? won(l.fuel) : ''}</td></tr>`)}
       </tbody></table></div>
-      <div class="lst only-narrow">${logs.map(l => html`<button type="button" key=${l.id} class="lc" onClick=${() => openDriveForm(l.id)}><span class="grow">
+      <div class="lst only-narrow">${PG.slice(logs).map(l => html`<button type="button" key=${l.id} class="lc" onClick=${() => openDriveForm(l.id)}><span class="grow">
         <span class="lc-top"><span class="tt">${l.dest || CAR_USE[l.use] || '운행'}</span><span class="small num b">${l.odoAfter && l.odoBefore !== '' ? (Number(l.odoAfter) - Number(l.odoBefore)).toLocaleString('ko-KR') + 'km' : ''}</span></span>
         <span class="ts">${l.date} · ${(S.ga.vehicles[l.vid] || {}).name || ''} · ${l.driver}${l.use === 'commute' ? ' · 출퇴근' : ''}${l.fuel ? ' · 주유 ' + won(l.fuel) : ''}</span></span></button>`)}</div>` : html`
-      <div class="lst">${logs.map(l => html`<button type="button" key=${l.id} class="lc" onClick=${() => openMaintForm(l.id)}>
+      <div class="lst">${PG.slice(logs).map(l => html`<button type="button" key=${l.id} class="lc" onClick=${() => openMaintForm(l.id)}>
         <span class="pill nodot t-info" style="margin-top:1px">${l.kind || '정비'}</span>
         <span class="grow"><span class="lc-top"><span class="tt">${l.desc || l.kind}</span>${l.cost ? html`<span class="small num b">${won(l.cost)}</span>` : ''}</span>
           <span class="ts">${[l.date, (S.ga.vehicles[l.vid] || {}).name, l.km ? Number(l.km).toLocaleString('ko-KR') + 'km' : '', l.shop, l.nextDate ? '다음 ' + l.nextDate : '', l.docNo].filter(Boolean).join(' · ')}</span>
           ${l.receipt ? html`<span class="flags"><span class="tag t-acc"><${Ic} n="image" s="12" />영수증</span></span>` : ''}</span></button>`)}</div>`}
+    <${Pager} p=${PG} bottom=${true} />
     `}`;
 }
 function CarExportDlg({ close }) {
@@ -8759,6 +8804,7 @@ function CardsView() {
   const n = k => all.filter(c => c.status === k).length;
   const list = all.filter(c => (u.st === 'all' || c.status === u.st || (u.st === 'returned' && c.status === 'lost')) && gaSearch(c, u.q, ['kind', 'cardNo', 'serial', 'user', 'dept', 'memo', 'lastUser']))
     .sort((a, b) => byKo(a.dept || '', b.dept || '') || byKo(a.user || '', b.user || '') || byKo(a.kind, b.kind));
+  const PG = pager('cards:' + u.st + '|' + u.q, list.length);
   return html`
     <div class="page-h"><h1>사원증·출입카드<span class="sub">지급·반납·분실 이력, 예비 카드 보관 현황</span></h1>
       <div class="row">${S.canEdit ? html`<button type="button" class="btn pri" onClick=${() => openCardForm()}><${Ic} n="plus" />카드 등록·지급</button>` : ''}
@@ -8769,7 +8815,7 @@ function CardsView() {
       <${Seg} value=${u.st} onChange=${v => setUi('cards', { st: v })} items=${[{ v: 'issued', l: '사용 중', n: n('issued') }, { v: 'spare', l: '예비', n: n('spare') }, { v: 'returned', l: '반납·분실', n: n('returned') + n('lost') }, { v: 'all', l: '전체', n: all.length }]} />
       <div class="search grow" style="min-width:200px"><${Ic} n="search" /><input class="in" type="search" value=${u.q} onInput=${e => setUi('cards', { q: e.target.value })} placeholder="이름, 카드 번호, 부서" aria-label="카드 찾기" /></div>
     </div>
-    ${!list.length ? html`<div class="card"><${Empty}>해당하는 카드가 없습니다.</${Empty}></div>` : html`<div class="lst">${list.map(c => html`<div key=${c.id} class="lc" style="align-items:center">
+    ${!list.length ? html`<div class="card"><${Empty}>해당하는 카드가 없습니다.</${Empty}></div>` : html`<${Pager} p=${PG} /><div class="lst">${PG.slice(list).map(c => html`<div key=${c.id} class="lc" style="align-items:center">
       <span class="av" style="flex-shrink:0">${c.user ? initial(c.user) : html`<${Ic} n="card" s="15" />`}</span>
       <button type="button" class="grow linkbtn" style="text-align:left;color:inherit;display:flex;flex-direction:column;gap:3px" onClick=${() => openCardForm(c.id)}>
         <span class="lc-top"><span class="tt">${c.user || (c.status === 'spare' ? '예비 카드' : c.lastUser || '')} <span class="small muted">${c.kind}</span></span><span class=${'pill t-' + CARD_ST[c.status].tone}>${CARD_ST[c.status].label}</span></span>
@@ -8777,7 +8823,7 @@ function CardsView() {
       </button>
       ${S.canEdit && c.status === 'issued' ? html`<button type="button" class="btn sm" onClick=${() => cardReturnMenu(c.id)}>반납</button>` : ''}
       ${S.canEdit && c.status === 'spare' ? html`<button type="button" class="btn sm" onClick=${() => cardGive(c.id)}>지급</button>` : ''}
-    </div>`)}</div>`}`}`;
+    </div>`)}</div><${Pager} p=${PG} bottom=${true} />`}`}`;
 }
 function PersonCards({ name }) {
   const cs = cardsOf(name);
@@ -8824,6 +8870,7 @@ function SealView() {
   const u = S.ui.seal;
   const all = gaLive('seals').slice().sort((a, b) => byKo(b.date || '', a.date || '') || (b.createdAt || 0) - (a.createdAt || 0));
   const list = all.filter(x => (!u.ym || ymOf(x.date) === u.ym) && gaSearch(x, u.q, ['doc', 'to', 'purpose', 'requester', 'dept', 'approver', 'kind', 'memo']));
+  const PG = pager('seal:' + u.ym + '|' + u.q, list.length);
   const yr = (u.ym || todayStr()).slice(0, 4);
   return html`
     <div class="page-h"><h1>인감 날인 대장<span class="sub">법인인감·사용인감 날인과 인감증명서 발급 기록</span></h1>
@@ -8834,12 +8881,13 @@ function SealView() {
       <div class="search grow" style="min-width:200px"><${Ic} n="search" /><input class="in" type="search" value=${u.q} onInput=${e => setUi('seal', { q: e.target.value })} placeholder="문서명, 제출처, 요청자" aria-label="찾기" /></div>
       <span class="small muted num">${list.length}건</span></div>
     ${!list.length ? html`<div class="card"><${Empty}>${u.ym ? ymLabel(u.ym) + '에는 ' : ''}기록이 없습니다.</${Empty}></div>` : html`
+    <${Pager} p=${PG} />
     <div class="tblwrap only-wide"><table class="tbl"><thead><tr><th>일자</th><th>구분</th><th>문서명</th><th>제출처</th><th class="r">부수</th><th>요청자</th><th>승인자</th><th>처리자</th></tr></thead><tbody>
-      ${list.map(x => html`<tr key=${x.id} class="trow" onClick=${() => openSealForm(x.id)}><td class="num w1">${x.date}</td><td class="small" style="white-space:nowrap">${x.kind}</td><td><b>${x.doc}</b>${x.purpose ? html`<div class="small muted">${x.purpose}</div>` : ''}</td><td>${x.to || ''}</td><td class="r num">${x.copies || ''}</td><td>${x.requester || ''}${x.dept ? html`<div class="small muted">${x.dept}</div>` : ''}</td><td>${x.approver || ''}</td><td>${x.handler || ''}${x.photo ? html` <${Ic} n="image" s="13" />` : ''}</td></tr>`)}
+      ${PG.slice(list).map(x => html`<tr key=${x.id} class="trow" onClick=${() => openSealForm(x.id)}><td class="num w1">${x.date}</td><td class="small" style="white-space:nowrap">${x.kind}</td><td><b>${x.doc}</b>${x.purpose ? html`<div class="small muted">${x.purpose}</div>` : ''}</td><td>${x.to || ''}</td><td class="r num">${x.copies || ''}</td><td>${x.requester || ''}${x.dept ? html`<div class="small muted">${x.dept}</div>` : ''}</td><td>${x.approver || ''}</td><td>${x.handler || ''}${x.photo ? html` <${Ic} n="image" s="13" />` : ''}</td></tr>`)}
     </tbody></table></div>
-    <div class="lst only-narrow">${list.map(x => html`<button type="button" key=${x.id} class="lc" onClick=${() => openSealForm(x.id)}><span class="grow">
+    <div class="lst only-narrow">${PG.slice(list).map(x => html`<button type="button" key=${x.id} class="lc" onClick=${() => openSealForm(x.id)}><span class="grow">
       <span class="lc-top"><span class="tt">${x.doc}</span><span class="small num muted">${x.date.slice(5).replace('-', '.')}</span></span>
-      <span class="ts">${[x.kind, x.to, x.copies ? x.copies + '부' : '', x.requester ? '요청 ' + x.requester : '', x.approver ? '승인 ' + x.approver : ''].filter(Boolean).join(' · ')}</span></span></button>`)}</div>`}`}`;
+      <span class="ts">${[x.kind, x.to, x.copies ? x.copies + '부' : '', x.requester ? '요청 ' + x.requester : '', x.approver ? '승인 ' + x.approver : ''].filter(Boolean).join(' · ')}</span></span></button>`)}</div><${Pager} p=${PG} bottom=${true} />`}`}`;
 }
 async function exportSealsXlsx(y) {
   const rows = gaLive('seals').filter(x => (x.date || '').startsWith(y)).sort((a, b) => byKo(a.date, b.date) || (a.createdAt || 0) - (b.createdAt || 0))
@@ -8906,6 +8954,7 @@ function LettersView() {
   const inYear = all.filter(x => !u.y || (x.date || '').startsWith(u.y));
   const list = inYear.filter(x => (!u.dir || (u.dir === 'open' ? x.status !== 'done' : x.dir === u.dir)) && gaSearch(x, u.q, ['no', 'party', 'title', 'handler', 'memo']))
     .sort((a, b) => byKo(b.date || '', a.date || '') || (Number(b.seq) || 0) - (Number(a.seq) || 0));
+  const PG = pager('letters:' + u.dir + '|' + u.y + '|' + u.q, list.length);
   const openN = inYear.filter(x => x.status !== 'done').length;
   const setPrefix = async () => { const v = await openDialog(TextAskDlg, { title: '발송 문서번호 머리', label: '회사 이름(약칭)', value: letterPrefix(), hint: '발송 공문 번호가 ‘' + letterPrefix() + ' 제' + new Date().getFullYear() + '-001호’ 형식으로 붙습니다.' }); if (v) { await saveGaCfg({ letterPrefix: v }); toast('저장했습니다. 새로 등록하는 공문부터 적용됩니다.'); } };
   return html`
@@ -8919,11 +8968,11 @@ function LettersView() {
       <select class="in" value=${u.y} onChange=${e => setUi('letters', { y: e.target.value })} aria-label="연도"><option value="">모든 해</option>${ys.map(y => html`<option value=${y}>${y}년</option>`)}</select>
       <div class="search grow" style="min-width:200px"><${Ic} n="search" /><input class="in" type="search" value=${u.q} onInput=${e => setUi('letters', { q: e.target.value })} placeholder="문서번호, 제목, 기관" aria-label="공문 찾기" /></div>
     </div>
-    ${!list.length ? html`<div class="card"><${Empty}>해당하는 공문이 없습니다.</${Empty}></div>` : html`<div class="lst">${list.map(x => { const n = x.due && x.status !== 'done' ? daysUntil(x.due) : null; return html`<button type="button" key=${x.id} class="lc" onClick=${() => openLetterForm(x.id)}>
+    ${!list.length ? html`<div class="card"><${Empty}>해당하는 공문이 없습니다.</${Empty}></div>` : html`<${Pager} p=${PG} /><div class="lst">${PG.slice(list).map(x => { const n = x.due && x.status !== 'done' ? daysUntil(x.due) : null; return html`<button type="button" key=${x.id} class="lc" onClick=${() => openLetterForm(x.id)}>
       <span class=${'pill nodot ' + (x.dir === 'send' ? 't-acc' : 't-info')} style="margin-top:1px">${LETTER_DIR[x.dir]}</span>
       <span class="grow"><span class="lc-top"><span class="tt">${x.title}</span>${x.status === 'done' ? html`<span class="pill t-ok">완료</span>` : html`<span class="pill t-warn">처리 중</span>`}</span>
         <span class="ts"><span class="mono">${x.no}</span> · ${x.date}${x.party ? ' · ' + (x.dir === 'send' ? '→ ' : '← ') + x.party : ''}${x.way ? ' · ' + x.way : ''}${x.handler ? ' · ' + x.handler : ''}</span>
-        ${n != null ? html`<span class="flags"><span class=${'tag t-' + (n < 0 ? 'bad' : n <= 7 ? 'warn' : 'mute')}>기한 ${x.due} ${dday(n)}</span>${x.photo ? html`<span class="tag t-mute"><${Ic} n="image" s="12" />첨부</span>` : ''}</span>` : x.photo ? html`<span class="flags"><span class="tag t-mute"><${Ic} n="image" s="12" />첨부</span></span>` : ''}</span></button>`; })}</div>`}`}`;
+        ${n != null ? html`<span class="flags"><span class=${'tag t-' + (n < 0 ? 'bad' : n <= 7 ? 'warn' : 'mute')}>기한 ${x.due} ${dday(n)}</span>${x.photo ? html`<span class="tag t-mute"><${Ic} n="image" s="12" />첨부</span>` : ''}</span>` : x.photo ? html`<span class="flags"><span class="tag t-mute"><${Ic} n="image" s="12" />첨부</span></span>` : ''}</span></button>`; })}</div><${Pager} p=${PG} bottom=${true} />`}`}`;
 }
 async function exportLettersXlsx(y) {
   const rows = gaLive('letters').filter(x => !y || (x.date || '').startsWith(y)).sort((a, b) => byKo(a.dir, b.dir) || byKo(a.date, b.date) || (Number(a.seq) || 0) - (Number(b.seq) || 0))
@@ -9049,6 +9098,7 @@ function BudgetView() {
   const el = elapsedPct(y);
   const p = pctOf(sum.spent, sum.annual);
   const sp = spendsOf(y).filter(x => (!u.m || Number(x.date.slice(5, 7)) === Number(u.m)) && (!u.line || (u.line === '-' ? !budgetLines(y).some(l => l.id === x.lineId) : x.lineId === u.line)));
+  const PG = pager('spend:' + y + '|' + u.m + '|' + u.line, sp.length);
   const tone = (spent, an) => { const q = pctOf(spent, an); return !an ? '' : q > 100 ? 'bad' : q > el + 10 ? 'warn' : 'ok'; };
   const barCol = t => t === 'bad' ? 'var(--bad)' : t === 'warn' ? 'var(--warn)' : 'var(--ok)';
   const groups = groupBy(sum.rows, r => r.l.group || '');
@@ -9080,9 +9130,9 @@ function BudgetView() {
       ${sum.rows.map(r => html`<tr key=${r.l.id || 'none'}><td style="white-space:nowrap"><b>${r.l.account}</b></td>${r.months.map((v, i) => html`<td class="r num small" style="cursor:pointer" onClick=${() => setUi('budget', { tab: 'list', line: r.l.id || '-', m: String(i + 1) })}>${v ? Math.round(v / 1000).toLocaleString('ko-KR') : ''}</td>`)}<td class="r num b">${Math.round(r.spent / 1000).toLocaleString('ko-KR')}</td></tr>`)}
       <tr><td class="b">합계</td>${Array.from({ length: 12 }, (_, i) => html`<td class="r num b small">${Math.round(sum.rows.reduce((s, r) => s + r.months[i], 0) / 1000).toLocaleString('ko-KR') || ''}</td>`)}<td class="r num b">${Math.round(sum.spent / 1000).toLocaleString('ko-KR')}</td></tr>
     </tbody></table></div><p class="small muted mt8">단위: 천 원 · 칸을 누르면 그 달 지출 내역이 열립니다</p>` : html`
-      ${!sp.length ? html`<div class="card"><${Empty}>지출 내역이 없습니다.</${Empty}></div>` : html`<div class="lst">${sp.map(x => html`<button type="button" key=${x.id} class="lc" onClick=${() => openSpendForm(x.id)}><span class="grow">
+      ${!sp.length ? html`<div class="card"><${Empty}>지출 내역이 없습니다.</${Empty}></div>` : html`<${Pager} p=${PG} /><div class="lst">${PG.slice(sp).map(x => html`<button type="button" key=${x.id} class="lc" onClick=${() => openSpendForm(x.id)}><span class="grow">
         <span class="lc-top"><span class="tt">${x.desc || x.vendor || lineName(y, x.lineId)}</span><span class="num b">${won(x.amount)}</span></span>
-        <span class="ts">${[x.date, lineName(y, x.lineId), x.vendor, x.docNo].filter(Boolean).join(' · ')}</span></span></button>`)}</div>`}`}
+        <span class="ts">${[x.date, lineName(y, x.lineId), x.vendor, x.docNo].filter(Boolean).join(' · ')}</span></span></button>`)}</div><${Pager} p=${PG} bottom=${true} />`}`}
     `}`;
 }
 async function exportBudgetXlsx(y) {
@@ -9200,6 +9250,7 @@ function DeprView() {
   let rows = d.rows;
   if (cat) rows = rows.filter(r => r.a.category === cat);
   if (q.trim()) rows = rows.filter(r => matchQuery(r.a, q.trim()));
+  const PG = pager('depr:' + y + '|' + cat + '|' + q, rows.length);
   const byCat = [...groupBy(d.rows, r => r.a.category || '기타').entries()].map(([k, xs]) => ({ k, n: xs.length, life: uniq(xs.map(r => r.life)).join('·'), cost: xs.reduce((t, r) => t + r.cost, 0), expense: xs.reduce((t, r) => t + r.expense, 0), closeBook: xs.reduce((t, r) => t + r.closeBook, 0), closeAcc: xs.reduce((t, r) => t + r.closeAcc, 0) })).sort((p, q2) => q2.cost - p.cost);
   const noCost = activeAssets().filter(a => (a.ownership || 'own') === 'own' && a.kind !== 'bulk' && !deprApplies(a, S.fin[a.id])).length;
   const thisYear = y === new Date().getFullYear();
@@ -9223,9 +9274,9 @@ function DeprView() {
       ${byCat.map(c => html`<tr key=${c.k} class="trow" onClick=${() => setCat(c.k === cat ? '' : c.k)}><td class="b">${c.k}</td><td class="r num">${c.n}</td><td class="r num">${c.life}년</td><td class="r num">${won(c.cost)}</td><td class="r num">${won(c.expense)}</td><td class="r num">${won(c.closeAcc)}</td><td class="r num b">${won(c.closeBook)}</td></tr>`)}
     </tbody></table></div></div>
     <div class="sec-h"><h2>비품별</h2><span class="small muted">${rows.length}건</span></div>
-    ${rows.length ? html`<div class="card"><div class="tblwrap" style="overflow-x:auto"><table class="tbl" style="min-width:860px"><thead><tr><th>비품</th><th>ERP</th><th>취득일</th><th class="r">취득원가</th><th class="r">연수</th><th class="r">기초 장부가</th><th class="r">당기 상각비</th><th class="r">기말 장부가</th><th></th></tr></thead><tbody>
-      ${rows.slice(0, 400).map(r => html`<tr key=${r.a.id} class="trow" onClick=${() => go('asset', r.a.id)}><td><span class="b">${titleOf(r.a)}</span><div class="small muted">${[r.a.category, whoOf(r.a)].filter(Boolean).join(' · ')}</div></td><td class="mono small">${r.a.erp || ''}</td><td class="num small">${r.a.acquiredAt}</td><td class="r num">${won(r.cost)}</td><td class="r num">${r.life}</td><td class="r num">${won(r.openBook)}</td><td class="r num">${won(r.expense)}</td><td class="r num b">${won(r.closeBook)}</td><td class="small">${r.disposedIn ? html`<span class="tag t-mute">처분</span>` : r.newIn ? html`<span class="tag t-ok">신규</span>` : r.closeBook <= (cfg().deprMemo ? 1000 : 0) ? html`<span class="tag t-mute">상각 끝</span>` : ''}</td></tr>`)}
-    </tbody></table></div></div>${rows.length > 400 ? html`<p class="small muted mt8">앞 400건만 보입니다. 전체는 엑셀로 받아 보세요.</p>` : ''}` : html`<div class="card"><${Empty}>해당하는 비품이 없습니다.</${Empty}></div>`}`;
+    ${rows.length ? html`<${Pager} p=${PG} /><div class="card"><div class="tblwrap" style="overflow-x:auto"><table class="tbl" style="min-width:860px"><thead><tr><th>비품</th><th>ERP</th><th>취득일</th><th class="r">취득원가</th><th class="r">연수</th><th class="r">기초 장부가</th><th class="r">당기 상각비</th><th class="r">기말 장부가</th><th></th></tr></thead><tbody>
+      ${PG.slice(rows).map(r => html`<tr key=${r.a.id} class="trow" onClick=${() => go('asset', r.a.id)}><td><span class="b">${titleOf(r.a)}</span><div class="small muted">${[r.a.category, whoOf(r.a)].filter(Boolean).join(' · ')}</div></td><td class="mono small">${r.a.erp || ''}</td><td class="num small">${r.a.acquiredAt}</td><td class="r num">${won(r.cost)}</td><td class="r num">${r.life}</td><td class="r num">${won(r.openBook)}</td><td class="r num">${won(r.expense)}</td><td class="r num b">${won(r.closeBook)}</td><td class="small">${r.disposedIn ? html`<span class="tag t-mute">처분</span>` : r.newIn ? html`<span class="tag t-ok">신규</span>` : r.closeBook <= (cfg().deprMemo ? 1000 : 0) ? html`<span class="tag t-mute">상각 끝</span>` : ''}</td></tr>`)}
+    </tbody></table></div></div><${Pager} p=${PG} bottom=${true} />` : html`<div class="card"><${Empty}>해당하는 비품이 없습니다.</${Empty}></div>`}`;
 }
 async function exportDeprXlsx(y) {
   const d = deprYear(y);
@@ -9552,6 +9603,129 @@ function NoDbScreen() {
 }
 
 // =====================================================================
+// 터치패드 두 손가락 좌우 쓸기 → 뒤로·앞으로 (아티팩트판)
+//  · 아티팩트는 claude.ai 화면 안에 들어 있어서 브라우저의 쓸어넘기기가 이 프로그램 화면을 오가지 못함
+//  · 그래서 프로그램이 지나온 화면을 직접 기억하고, 좌우 쓸기를 받아 그 순서대로 오감
+//  · 오른쪽으로 쓸기(손가락을 왼→오) = 뒤로, 왼쪽으로 쓸기 = 앞으로 (크롬·엣지와 같은 방향)
+//  · 가로로 스크롤되는 표 위에서는 표가 먼저 스크롤되고, 끝에 닿은 뒤에만 화면이 넘어감
+// =====================================================================
+const NAV = { list: [], pos: -1, jumping: false };
+function navRecord(r) {
+  const k = routeKey(r);
+  if (NAV.jumping) { NAV.jumping = false; return; }
+  if (NAV.list[NAV.pos] === k) return;
+  NAV.list = NAV.list.slice(0, NAV.pos + 1);
+  NAV.list.push(k);
+  if (NAV.list.length > 100) NAV.list.shift();
+  NAV.pos = NAV.list.length - 1;
+}
+function navCan(d) { const p = NAV.pos + d; return p >= 0 && p < NAV.list.length; }
+function navJump(d) {
+  if (!navCan(d)) return false;
+  NAV.pos += d;
+  const k = NAV.list[NAV.pos];
+  const i = k.indexOf(':');
+  NAV.jumping = true;
+  go(i < 0 ? k : k.slice(0, i), i < 0 ? '' : k.slice(i + 1));
+  return true;
+}
+const SWIPE_ON = !WEB;
+const SW = { acc: 0, last: 0, done: false, el: null };
+function swipeHint(acc, back, can) {
+  if (!SW.el) {
+    SW.el = document.createElement('div');
+    SW.el.className = 'swipe-hint';
+    SW.el.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>';
+    document.body.appendChild(SW.el);
+  }
+  const p = Math.min(1, Math.abs(acc) / SWIPE_DIST);
+  SW.el.classList.toggle('back', back);
+  SW.el.classList.toggle('fwd', !back);
+  SW.el.classList.toggle('off', !can);
+  SW.el.classList.toggle('ready', p >= 1 && can);
+  SW.el.style.opacity = acc ? String(0.25 + p * 0.75) : '0';
+  SW.el.style.setProperty('--p', String(p));
+}
+const SWIPE_DIST = 70;   // 이만큼(px) 쓸면 넘어감 — 2026-11-30 '너무 둔하다'고 해서 150 → 70
+// 실제로 가로로 더 밀 수 있는 표만 '먼저 스크롤'로 봄.
+// (화면 배율 125% 등에서 생기는 1~3px 자투리 넘침 때문에 앞으로 가기가 막히던 문제를 고침)
+function hScrollable(el, dir) {
+  for (; el && el !== document.body && el !== document.documentElement; el = el.parentElement) {
+    if (el.scrollWidth - el.clientWidth < 8) continue;
+    const ox = getComputedStyle(el).overflowX;
+    if (ox !== 'auto' && ox !== 'scroll') continue;
+    const left = el.scrollLeft, right = el.scrollWidth - el.clientWidth - el.scrollLeft;
+    if (dir < 0 ? left > 4 : right > 4) return true;
+  }
+  return false;
+}
+if (SWIPE_ON) {
+  window.addEventListener('wheel', e => {
+    if (e.ctrlKey || e.shiftKey || e.altKey || e.metaKey) return;   // 확대·가로 휠은 그대로
+    const now = performance.now();
+    if (now - SW.last > 220) { SW.acc = 0; SW.done = false; }      // 새 손동작
+    SW.last = now;
+    const dx = e.deltaMode === 1 ? e.deltaX * 16 : e.deltaX;
+    if (!dx || Math.abs(e.deltaY) > Math.abs(dx)) { if (SW.acc) { SW.acc = 0; swipeHint(0, true, true); } return; }
+    if (SW.done) { e.preventDefault(); return; }
+    if (S.boot !== 'ready' || S.dialogs.length) return;
+    if (hScrollable(e.target, Math.sign(dx))) { SW.acc = 0; swipeHint(0, true, true); return; }
+    e.preventDefault();   // claude.ai 화면 자체가 뒤로 가지 않도록
+    SW.acc += dx;
+    const back = SW.acc < 0;
+    const can = navCan(back ? -1 : 1);
+    swipeHint(SW.acc, back, can);
+    if (Math.abs(SW.acc) >= SWIPE_DIST) {
+      SW.done = true;
+      if (can) navJump(back ? -1 : 1);
+      setTimeout(() => swipeHint(0, back, can), 160);
+    }
+  }, { passive: false });
+  // 손을 떼면(이벤트가 끊기면) 표시 지우기
+  setInterval(() => { if (SW.acc && performance.now() - SW.last > 220) { SW.acc = 0; swipeHint(0, true, true); } }, 120);
+}
+
+// =====================================================================
+// 목록 나눠 보기 — 한 페이지 50개 (2026-11-30 사용자 요청: 모든 목록 화면)
+//  · pager(이름, 전체 수) → { page, pages, slice(목록) } — 검색·필터가 바뀌면 이름이 바뀌어 1페이지부터
+//  · 상세 화면에 갔다가 돌아와도 보던 페이지를 기억함 (이 창을 닫기 전까지)
+// =====================================================================
+const PAGE_SIZE = 50;
+const pageMem = {};
+function pager(key, total) {
+  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const page = Math.min(Math.max(1, pageMem[key] || 1), pages);
+  const id = 'pg-' + String(key).split(':')[0].replace(/[^a-z0-9-]/gi, '');
+  return { key, total, page, pages, id, from: (page - 1) * PAGE_SIZE, slice: xs => (pages > 1 ? xs.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE) : xs) };
+}
+function goPage(p, n) {
+  pageMem[p.key] = Math.min(Math.max(1, n), p.pages);
+  bump();
+  requestAnimationFrame(() => { const el = document.getElementById(p.id); if (el) el.scrollIntoView({ block: 'start' }); });
+}
+function pageNums(cur, n) {
+  if (n <= 7) return Array.from({ length: n }, (_, i) => i + 1);
+  const s = new Set([1, n, cur - 1, cur, cur + 1].filter(x => x >= 1 && x <= n));
+  if (cur <= 3) [2, 3, 4].forEach(x => s.add(x));
+  if (cur >= n - 2) [n - 3, n - 2, n - 1].forEach(x => s.add(x));
+  const a = [...s].sort((x, y) => x - y), out = [];
+  a.forEach((x, i) => { if (i && x - a[i - 1] > 1) out.push('…'); out.push(x); });
+  return out;
+}
+// 목록 위·아래에 놓는 페이지 넘기기 (한 페이지뿐이면 아무것도 안 보임)
+function Pager({ p, bottom }) {
+  if (!p || p.pages <= 1) return null;
+  const to = Math.min(p.total, p.page * PAGE_SIZE);
+  return html`<nav class=${'pager' + (bottom ? ' bottom' : '')} id=${bottom ? undefined : p.id} aria-label="페이지">
+    <span class="small muted num">${(p.from + 1).toLocaleString('ko-KR')}–${to.toLocaleString('ko-KR')} / ${p.total.toLocaleString('ko-KR')}건</span>
+    <span class="sp"></span>
+    <button type="button" class="btn sm ghost icon" disabled=${p.page <= 1} onClick=${() => goPage(p, p.page - 1)} aria-label="이전 페이지"><${Ic} n="chevL" /></button>
+    ${pageNums(p.page, p.pages).map((x, i) => x === '…' ? html`<span key=${'e' + i} class="muted small" style="padding:0 2px">…</span>` : html`<button type="button" key=${x} class=${'btn sm pg' + (x === p.page ? ' on' : '')} aria-current=${x === p.page ? 'page' : undefined} onClick=${() => goPage(p, x)}>${x}</button>`)}
+    <button type="button" class="btn sm ghost icon" disabled=${p.page >= p.pages} onClick=${() => goPage(p, p.page + 1)} aria-label="다음 페이지"><${Ic} n="chevR" /></button>
+  </nav>`;
+}
+
+// =====================================================================
 // 시작
 // =====================================================================
 function App() {
@@ -9600,6 +9774,7 @@ function App() {
 }
 async function boot() {
   S.route = Object.assign(parseHash(), { external: true, prevInApp: false });
+  navRecord(S.route);
   preactRender(html`<${App} />`, document.getElementById('app'));
   window.addEventListener('hashchange', onHash);
   document.addEventListener('keydown', e => {
