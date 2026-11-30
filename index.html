@@ -3201,7 +3201,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
 const ACCESS_CODE = '여기에-접속코드';   // ← 관리자 접속 코드 (꼭 바꾸세요)
 
 const SERVER_VERSION = 3;
-const PLACEHOLDER = '여기에-접속코드';
+const PLACEHOLDER = ['여기에', '접속코드'].join('-');   // (찾아 바꾸기로 코드를 넣어도 이 줄은 안 바뀌게 나눠 씀)
 const SHEET = 'docs';
 const USERS = 'users';
 const VIEW = '비품 목록';
@@ -4293,7 +4293,8 @@ function blobUrl(id) {
 // =====================================================================
 const WEB = true;   // http 전용판
 const WEB_KEY = 'inv2_web';
-let WEB_SERVER = '';
+const BUILT_SERVER = "https://script.google.com/macros/s/AKfycbxxBE7enm6uOTJkiAMf4Rf7spn14Heyv9uT66BlGPLycP_BxHCXgyrZbccdIyRb5utgSA/exec";   // build.py가 넣는 기본 서버 주소 (config.json이 있으면 그쪽이 우선)
+let WEB_SERVER = /^https:\/\//.test(BUILT_SERVER) ? BUILT_SERVER : '';
 function webCfg() { if (isDemo()) return { url: 'demo', code: 'demo', name: lsGet('inv2_demo_name', '') || '체험 사용자' }; const c = lsGet(WEB_KEY, {}) || {}; return { url: c.url || WEB_SERVER || '', code: c.code || '', name: c.name || '' }; }
 async function loadWebConfigFile() {
   if (location.protocol === 'file:') return;   // PC에 저장한 파일로 열면 설정 파일 없음

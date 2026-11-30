@@ -4,4 +4,4 @@
 
 - 접속: https://eilda.github.io/inventory-app/
 - 데이터는 이 저장소가 아니라 관리자의 구글 시트(앱스 스크립트 서버)에 저장됩니다. 접속 코드가 있어야 열립니다.
-- 이 저장소에는 화면 파일(index.html)과 서버 주소(config.json)만 있습니다.
+- 이 저장소에는 화면 파일(index.html)과 서버 주소(config.json), 홈 화면 앱용 파일만 있습니다.
