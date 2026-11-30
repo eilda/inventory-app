@@ -6596,7 +6596,7 @@ function HomeView() {
         <${Tile} l="데이터 점검" v=${issueN} tone=${issueN ? 'warn' : 'ok'} s=${issueN ? '고칠 항목이 있습니다' : '문제 없음'} onClick=${() => go('check')} />
         ${st.rentals ? html`<${Tile} l="렌탈·리스" v=${st.rentals} unit="건" tone=${st.rentalSoon ? 'warn' : ''} s=${(S.canEdit && st.rentalMonthly ? '월 ' + won(st.rentalMonthly) : '') + (st.rentalSoon ? (S.canEdit && st.rentalMonthly ? ' · ' : '') + '만료 임박 ' + st.rentalSoon : '')} onClick=${() => goStock('rental')} />` : ''}
       </div>
-      <div class="sec-h"><h2>할 일·알림</h2>${alertsAll.length ? html`<${AlertSeg} all=${alertsAll} small=${true} />` : ''}<span class="sp"></span>${alerts.length > 6 ? html`<button type="button" class="linkbtn" onClick=${() => goStock('todo')}>모두 보기 (${alerts.length})</button>` : ''}</div>
+      <div class="sec-h"><h2 style="flex:none">할 일·알림</h2>${alertsAll.length ? html`<${AlertSeg} all=${alertsAll} small=${true} />` : ''}<span class="sp"></span>${alerts.length > 6 ? html`<button type="button" class="linkbtn" onClick=${() => goStock('todo')}>모두 보기 (${alerts.length})</button>` : ''}</div>
       ${alerts.length ? html`<${AlertList} items=${alerts.slice(0, 6)} />` : html`<div class="card"><${Empty}>지금 처리할 일이 없습니다. 비품의 할 일·반납·렌탈 만료와 총무 대장(연간 캘린더 ${GA_AHEAD}일 안 일정, 차량 보험·검사, 공문 기한, 예산, 분실 카드)이 여기에 모입니다.</${Empty}></div>`}
       <div class="grid2 mt16">
         <div class="card"><div class="card-h"><h3>구분별 현황</h3><div class="legend"><span><i style="background:var(--info)"></i>사용 중</span><span><i style="background:var(--ok)"></i>재고</span><span><i style="background:var(--warn)"></i>그 밖</span></div></div>
@@ -6708,8 +6708,6 @@ function ItemsView() {
     <div class="filters f2">
       <div class="frow">
         <${Seg} value=${u.st} onChange=${v => set({ st: v })} items=${[{ v: 'active', l: '전체', n: cnt.active }, { v: 'inuse', l: '사용 중', n: cnt.inuse }, { v: 'stock', l: '재고', n: cnt.stock }, ...['repair', 'plan', 'lost'].filter(k => cnt[k]).map(k => ({ v: k, l: STATUS[k].label, n: cnt[k] })), { v: 'disposed', l: '처분 완료', n: cnt.disposed }]} />
-        <span class="sp"></span>
-        <select class="in" value=${u.sort} onChange=${e => set({ sort: e.target.value })} aria-label="정렬"><option value="ledger">대장 순서</option><option value="recent">최근 변경순</option><option value="old">오래된 취득순</option><option value="new">최근 취득순</option><option value="erp">ERP 코드순</option><option value="model">이름순</option></select>
       </div>
       <div class="frow">
         <select class="in" value=${u.cat} onChange=${e => set({ cat: e.target.value })} aria-label="구분"><option value="">구분 전체</option>${catList().map(c => html`<option value=${c}>${c}</option>`)}</select>
