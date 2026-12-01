@@ -1733,6 +1733,37 @@ details.fold[open]>div{animation:accReveal .22s var(--expo)}
 @media (prefers-reduced-motion:reduce){
   .rip-go::after{display:none!important}
 }
+/* =====================================================================
+   4.0 · 새 창(전체 화면)으로 여는 입력 창 — 총무 대장·예산 편성·소모품 (size="pgwin")
+   휴대폰: 아래에서 올라오는 대신 화면 전체를 덮는 새 창, 좌우로 절대 밀리지 않게 고정
+   ===================================================================== */
+.dlg-h .pg-back{display:none}
+.dlg.pgwin{overflow:hidden}
+.dlg.pgwin .dlg-b{overflow-x:hidden;overscroll-behavior:contain}
+.dlg.pgwin .fgrid>*,.dlg.pgwin .field{min-width:0}
+.dlg.pgwin .in{min-width:0;max-width:100%}
+.dlg.pgwin input[type=date].in,.dlg.pgwin input[type=month].in{width:100%;display:block}
+html:has(.dlg.pgwin),html:has(.dlg.pgwin) body{overflow-x:hidden}
+@media (max-width:640px){
+  .ovl.ovl-page{padding:0;align-items:stretch;justify-content:stretch;background:rgba(0,0,0,.25)}
+  .dlg.pgwin,.dlg.pgwin.mid,.dlg.pgwin.wide{
+    width:100%;max-width:none;height:100%;height:100dvh;max-height:none;
+    border-radius:0!important;border-width:0!important;box-shadow:none;
+    animation:pageIn .28s cubic-bezier(.16,1,.3,1)!important;
+  }
+  .dh.out .dlg.pgwin,.ovl.out .dlg.pgwin{animation:pageOut .18s ease-in forwards!important}
+  .dlg.pgwin .dlg-h{padding:calc(var(--safe-t) + 8px) 12px 10px 6px;gap:4px;touch-action:auto}
+  .dlg.pgwin .dlg-h h2{font-size:16px}
+  .dlg.pgwin::before{display:none}
+  .dlg.pgwin .dlg-h .pg-back{display:inline-flex}
+  .dlg.pgwin .dlg-h .pg-x{display:none}
+  .dlg.pgwin .dlg-b{touch-action:pan-y;padding:16px 16px 24px}
+  .dlg.pgwin .tblwrap{touch-action:auto}
+  .dlg.pgwin input[type=date].in,.dlg.pgwin input[type=month].in{-webkit-appearance:none;appearance:none;text-align:left}
+}
+@keyframes pageIn{from{opacity:0;transform:translateY(18px) scale(.985)}}
+@keyframes pageOut{to{opacity:0;transform:translateY(12px) scale(.99)}}
+@media (prefers-reduced-motion:reduce){.dlg.pgwin{animation-duration:1ms!important}}
 </style>
 </head>
 <body>
@@ -7697,10 +7728,12 @@ function Seg({ value, onChange, items }) {
   return html`<div class="seg" role="tablist">${items.map(it => html`<button type="button" role="tab" aria-selected=${value === it.v} class=${value === it.v ? 'on' : ''} onClick=${() => onChange(it.v)}>${it.l}${it.n != null ? html`<span class="n">${it.n}</span>` : ''}</button>`)}</div>`;
 }
 function Dlg({ title, onClose, children, foot, size, dismiss, out }) {
-  const drag = useSheetDrag(onClose);
-  return html`<div class=${'ovl' + (out ? ' out' : '')} onMouseDown=${e => { if (dismiss && e.target === e.currentTarget && onClose) onClose(); }}>
-    <div class=${'dlg ' + (size || '')} role="dialog" aria-modal="true" aria-label=${title} ref=${drag.ref}>
-      <div class="dlg-h" ...${drag.handlers}><h2>${title}</h2>${onClose ? html`<button type="button" class="btn ghost icon" onClick=${onClose} aria-label="닫기"><${Ic} n="x" /></button>` : ''}</div>
+  // size에 'pgwin'이 있으면 휴대폰에서 새 창(전체 화면)으로 열림 — 아래로 당겨 닫기 없음, 왼쪽 위 ‹ 로 닫기
+  const page = /(^|\s)pgwin(\s|$)/.test(size || '');
+  const drag = useSheetDrag(page ? null : onClose);
+  return html`<div class=${'ovl' + (page ? ' ovl-page' : '') + (out ? ' out' : '')} onMouseDown=${e => { if (dismiss && e.target === e.currentTarget && onClose) onClose(); }}>
+    <div class=${'dlg ' + (size || '')} role="dialog" aria-modal="true" aria-label=${title} ref=${drag.ref} ...${drag.handlers}>
+      <div class="dlg-h">${page && onClose ? html`<button type="button" class="btn ghost icon pg-back" onClick=${onClose} aria-label="뒤로"><${Ic} n="chevL" /></button>` : ''}<h2>${title}</h2>${onClose ? html`<button type="button" class="btn ghost icon pg-x" onClick=${onClose} aria-label="닫기"><${Ic} n="x" /></button>` : ''}</div>
       <div class="dlg-b">${children}</div>
       ${foot ? html`<div class="dlg-f">${foot}</div>` : ''}
     </div>
@@ -9001,7 +9034,7 @@ function SupplyDlg({ id, close }) {
     close(true);
   };
   const log = cur && Array.isArray(cur.log) ? cur.log.slice().reverse().slice(0, 20) : [];
-  return html`<${Dlg} title=${cur ? cur.name : '소모품 추가'} onClose=${() => close(false)} dismiss=${!S.canEdit} foot=${S.canEdit ? html`
+  return html`<${Dlg} title=${cur ? cur.name : '소모품 추가'} size="pgwin" onClose=${() => close(false)} dismiss=${!S.canEdit} foot=${S.canEdit ? html`
     ${cur ? html`<button type="button" class="btn ghost danger" onClick=${async () => { if (await confirmBox({ title: '품목을 지울까요?', text: cur.name + '을(를) 목록에서 지웁니다.', ok: '지우기', danger: true })) { await saveSupply(id, Object.assign({}, cur, { deleted: true }), '삭제', 0); close(true); } }}>지우기</button>` : ''}
     <span class="sp"></span><button type="button" class="btn ghost" onClick=${() => close(false)}>취소</button><button type="button" class="btn pri" onClick=${save}>저장</button>` : ''}>
     <div class="fgrid">
@@ -9663,7 +9696,7 @@ function GaFormDlg({ title, fields, init, onSave, onDelete, deleteText, note, si
     if (!(await confirmBox({ title: '지울까요?', text: deleteText || '이 기록을 지웁니다. (서버 백업에는 남아 있습니다)', ok: '지우기', danger: true }))) return;
     try { await onDelete(); close(true); } catch (e) { toast(errText(e), 'bad'); }
   };
-  return html`<${Dlg} title=${title} size=${size || 'mid'} onClose=${() => close(false)} foot=${S.canEdit ? html`
+  return html`<${Dlg} title=${title} size=${(size || 'mid') + ' pgwin'} onClose=${() => close(false)} foot=${S.canEdit ? html`
       ${onDelete ? html`<button type="button" class="btn ghost danger" onClick=${del}>지우기</button>` : ''}
       <span class="sp"></span><button type="button" class="btn ghost" onClick=${() => close(false)}>취소</button>
       <button type="button" class="btn pri" onClick=${save} disabled=${busy}>${busy ? '저장 중…' : '저장'}</button>` : ''}>
@@ -10468,7 +10501,7 @@ function BudgetEditDlg({ y, close }) {
     finally { setB(false); }
   };
   const groups = uniq(rows.map(r => r.group));
-  return html`<${Dlg} title=${y + '년 예산 편성'} size="wide" onClose=${() => close(false)} foot=${html`<span class="small muted num">합계 <b>${won(total)}</b></span><span class="sp"></span><button type="button" class="btn ghost" onClick=${() => close(false)}>취소</button><button type="button" class="btn pri" onClick=${save} disabled=${busy}>저장</button>`}>
+  return html`<${Dlg} title=${y + '년 예산 편성'} size="wide pgwin" onClose=${() => close(false)} foot=${html`<span class="small muted num">합계 <b>${won(total)}</b></span><span class="sp"></span><button type="button" class="btn ghost" onClick=${() => close(false)}>취소</button><button type="button" class="btn pri" onClick=${save} disabled=${busy}>저장</button>`}>
     ${!rows.length ? html`<div class="row" style="margin-bottom:12px">
       ${prev.length ? html`<button type="button" class="btn" onClick=${() => setRows(prev.map(l => Object.assign({}, l)))}><${Ic} n="copy" />${y - 1}년 예산 그대로 가져오기</button>` : ''}
       <button type="button" class="btn" onClick=${() => setRows(BUDGET_SAMPLE.map(([g, a]) => ({ id: newId(6), group: g, account: a, annual: '', memo: '' })))}><${Ic} n="spark" />총무 예시 계정 넣기</button></div>` : ''}
@@ -11750,20 +11783,51 @@ function useSheetClose(close) {
   return [out, shut];
 }
 function useSheetDrag(onClose) {
+  // 휴대폰에서 아래에서 올라온 창: 제목줄뿐 아니라 창 어디를 잡고 아래로 당겨도 닫힘
+  //  · 창 안 목록이 위로 스크롤돼 있으면 먼저 스크롤이 맨 위까지 올라간 뒤부터 당겨짐
+  //  · 입력칸·카메라 화면·가로로 쓸리는 표에서 시작한 손짓, 처음 움직임이 가로인 손짓은 무시
   const ref = useRef(null);
   const st = useRef(null);
   if (!onClose) return { ref, handlers: {} };
+  const scrollerOf = el => {
+    for (; el && el !== ref.current; el = el.parentElement) {
+      const oy = getComputedStyle(el).overflowY;
+      if ((oy === 'auto' || oy === 'scroll') && el.scrollHeight > el.clientHeight + 1) return el;
+    }
+    return null;
+  };
   const handlers = {
-    onTouchStart: e => { if (window.innerWidth > 640 || !e.touches[0]) return; st.current = { y: e.touches[0].clientY, dy: 0 }; if (ref.current) ref.current.style.transition = 'none'; },
-    onTouchMove: e => { const s = st.current; if (!s || !e.touches[0]) return; s.dy = Math.max(0, e.touches[0].clientY - s.y); if (ref.current) ref.current.style.transform = s.dy ? 'translateY(' + s.dy + 'px)' : ''; },
+    onTouchStart: e => {
+      st.current = null;
+      if (window.innerWidth > 640 || !e.touches[0] || e.touches.length > 1) return;
+      const t = e.target && e.target.nodeType === 1 ? e.target : e.target && e.target.parentElement;
+      if (t && t.closest && t.closest('input,textarea,select,[contenteditable="true"],video,canvas,.no-drag')) return;
+      st.current = { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now(), dy: 0, mode: '', sc: scrollerOf(t) };
+    },
+    onTouchMove: e => {
+      const s = st.current; const tc = e.touches && e.touches[0];
+      if (!s || !tc || s.mode === 'no') return;
+      const dx = tc.clientX - s.x, dy = tc.clientY - s.y;
+      if (!s.mode) {
+        if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return;
+        if (Math.abs(dx) > Math.abs(dy) || dy < 0 || (s.sc && s.sc.scrollTop > 0)) { s.mode = 'no'; return; }
+        s.mode = 'drag'; s.y = tc.clientY; s.t = Date.now();
+        if (ref.current) ref.current.style.transition = 'none';
+      }
+      s.dy = Math.max(0, tc.clientY - s.y);
+      if (e.cancelable) e.preventDefault();
+      if (ref.current) ref.current.style.transform = s.dy ? 'translateY(' + s.dy + 'px)' : '';
+    },
     onTouchEnd: () => {
       const s = st.current; st.current = null; const d = ref.current;
-      if (!s || !d) return;
-      d.style.transition = 'transform .2s ease';
-      if (s.dy > 90) { d.setAttribute('data-gone', '1'); d.style.transform = 'translateY(100%)'; onClose(); }
+      if (!s || !d || s.mode !== 'drag') return;
+      const v = s.dy / Math.max(1, Date.now() - s.t);   // px/ms
+      d.style.transition = 'transform .22s cubic-bezier(.22,1,.36,1)';
+      if (s.dy > 90 || (s.dy > 30 && v > 0.5)) { d.setAttribute('data-gone', '1'); d.style.transform = 'translateY(100%)'; onClose(); }
       else d.style.transform = '';
     },
   };
+  handlers.onTouchCancel = handlers.onTouchEnd;
   return { ref, handlers };
 }
 function MoreSheet({ close }) {
